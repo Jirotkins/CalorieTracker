@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from datetime import date, timedelta
+from types import SimpleNamespace
 from typing import get_args
 
 from core.database import SessionLocal
@@ -31,7 +32,8 @@ def log_meal(log_data: MealLogCreate, db: Session = Depends(get_db), current_use
         amount_grams=log_data.amount_grams,
         portion_id=log_data.portion_id,
         recipe_portion_id=log_data.recipe_portion_id,
-        date_consumed=log_data.date_consumed
+        date_consumed=log_data.date_consumed,
+        custom=log_data.custom.model_dump() if log_data.custom else None
     )
     return new_log
 
@@ -46,13 +48,24 @@ def _nutrients_for(source, grams: int) -> dict:
     nutrients["calories"] = int(nutrients["calories"])
     return nutrients
 
+def _custom_source(log):
+    """Rychlý zápis jako zdroj s atributy *_per_100g (stejné rozhraní jako Food/Recipe), jinak None."""
+    if log.custom_name is None:
+        return None
+    return SimpleNamespace(
+        name=log.custom_name,
+        **{f"{key}_per_100g": getattr(log, f"custom_{key}_per_100g") or 0 for key in NUTRIENT_KEYS}
+    )
+
 def _resolve_log(log):
-    """Zjistí zdroj (jídlo/recept), gramy a porci záznamu. Vrátí None pro záznam bez zdroje."""
-    # Záznam je buď jídlo, nebo recept (každý s vlastním typem porce)
+    """Zjistí zdroj (jídlo/recept/rychlý zápis), gramy a porci záznamu. Vrátí None pro záznam bez zdroje."""
+    # Záznam je jídlo, recept (každý s vlastním typem porce), nebo rychlý zápis bez porcí
     if log.food:
         source, portion = log.food, log.portion
     elif log.recipe:
         source, portion = log.recipe, log.recipe_portion
+    elif (custom := _custom_source(log)):
+        source, portion = custom, None
     else:
         return None
 
@@ -99,6 +112,7 @@ def get_user_logs_by_date(target_date: date, db: Session = Depends(get_db), curr
             recipe_portion_id=log.recipe_portion_id,
             food_name=log.food.name if log.food else None,
             recipe_name=log.recipe.name if log.recipe else None,
+            custom=vars(source) if log.custom_name is not None else None,
             amount_grams=grams,
             portion_name=portion_name,
             portion_count=portion_count,
@@ -162,6 +176,9 @@ def get_user_logs(user_id: int, db: Session = Depends(get_db)):
 def update_meal_log(log_id: int, log_data: MealLogUpdate, db: Session = Depends(get_db)):
     """Upraví existující záznam v deníčku."""
     update_data = log_data.model_dump(exclude_unset=True)
+    # custom: null by jen vymazal sloupce → ignorovat (ze záznamu se rychlý zápis neodstraňuje)
+    if update_data.get("custom") is None:
+        update_data.pop("custom", None)
     updated_log = crud.meal_log.update_meal_log(db, log_id, **update_data)
     if not updated_log:
         raise HTTPException(status_code=404, detail="Záznam v deníčku nebyl nalezen")

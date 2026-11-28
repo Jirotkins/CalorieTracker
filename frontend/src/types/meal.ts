@@ -13,6 +13,18 @@ export const MEAL_LABELS: Record<string, string> = {
 
 // === Reálné typy z API ===
 
+// Rychlý zápis (jídlo mimo katalog) — název + hodnoty na 100 g (QuickEntry z backendu)
+export interface QuickEntry {
+    name: string;
+    calories_per_100g: number;
+    fat_per_100g: number;
+    saturates_per_100g: number;
+    carbs_per_100g: number;
+    sugar_per_100g: number;
+    protein_per_100g: number;
+    salt_per_100g: number;
+}
+
 // Jedno jídlo v logu (odpovídá LogItemResponse z backendu)
 export interface LogItemResponse {
     id: number;
@@ -23,6 +35,8 @@ export interface LogItemResponse {
     recipe_portion_id: number | null;
     food_name: string | null;
     recipe_name?: string | null;
+    // Vyplněno jen u rychlého zápisu
+    custom: QuickEntry | null;
     amount_grams: number;
     calories: number;
     fat: number;

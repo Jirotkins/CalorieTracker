@@ -5,6 +5,18 @@ from models.meal_log import MealLog
 from models.food import Food, FoodPortion
 from models.recipe import RecipePortion
 
+# Klíče hodnot na 100 g rychlého zápisu (sloupce custom_<klíč>_per_100g)
+CUSTOM_NUTRIENT_KEYS = ("calories", "fat", "saturates", "carbs", "sugar", "protein", "salt")
+
+def custom_columns(custom: dict | None) -> dict:
+    """Převede rychlý zápis {name, calories_per_100g, …} na sloupce custom_* záznamu.
+    Pro None vrátí prázdné sloupce (záznam pak rychlým zápisem není)."""
+    custom = custom or {}
+    columns = {"custom_name": custom.get("name")}
+    for key in CUSTOM_NUTRIENT_KEYS:
+        columns[f"custom_{key}_per_100g"] = custom.get(f"{key}_per_100g")
+    return columns
+
 def get_meal_log(session: Session, log_id: int) -> MealLog | None:
     """Najde konkrétní záznam v deníčku podle ID."""
     return session.get(MealLog, log_id)
@@ -18,9 +30,10 @@ def log_meal(
     amount_grams: int | None = None,
     portion_id: int | None = None,
     recipe_portion_id: int | None = None,
-    date_consumed: datetime | None = None
+    date_consumed: datetime | None = None,
+    custom: dict | None = None
 ) -> MealLog:
-    """Zaznamená snědené jídlo nebo recept do deníčku."""
+    """Zaznamená snědené jídlo, recept nebo rychlý zápis (custom) do deníčku."""
     # Gramy jsou zdroj pravdy; u záznamu jen s porcí je převezme z její váhy
     if amount_grams is None:
         portion = None
@@ -38,7 +51,8 @@ def log_meal(
         meal_type=meal_type,
         amount_grams=amount_grams,
         portion_id=portion_id,
-        recipe_portion_id=recipe_portion_id
+        recipe_portion_id=recipe_portion_id,
+        **(custom_columns(custom) if custom else {})
     )
     if date_consumed:
         new_log.date_consumed = date_consumed
@@ -59,6 +73,11 @@ def update_meal_log(session: Session, log_id: int, **kwargs) -> MealLog | None:
     if not meal_log:
         return None
         
+    # Rychlý zápis přichází jako jeden objekt → rozložit do sloupců custom_*
+    if kwargs.get("custom") is not None:
+        kwargs.update(custom_columns(kwargs["custom"]))
+    kwargs.pop("custom", None)
+
     for key, value in kwargs.items():
         setattr(meal_log, key, value)
         

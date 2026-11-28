@@ -5,6 +5,7 @@ import { MealSection } from "./MealSection";
 import { FoodLogItem } from "./FoodLogItem";
 import { SearchFoodSheet } from "./SearchFoodSheet";
 import { LogAmountSheet, type LoggableItem } from "./LogAmountSheet";
+import { QuickLogSheet } from "./QuickLogSheet";
 import { api } from "../../services/api";
 import { type MealGroupSummary, type LogItemResponse, MEAL_LABELS } from "../../types/meal";
 import { formatAmount } from "../../utils/number";
@@ -50,9 +51,17 @@ export function DailyMealLog({ mealsData, selectedDate, onLogAdded }: DailyMealL
     const [editingSource, setEditingSource] = useState<LoggableItem | null>(null);
     // Samostatný flag, aby se obsah sheetu neměnil během animace zavírání
     const [isEditOpen, setIsEditOpen] = useState(false);
+    // Úprava rychlého zápisu (hodnoty na 100 g jsou přímo v záznamu)
+    const [editingQuickLog, setEditingQuickLog] = useState<LogItemResponse | null>(null);
+    const [isQuickEditOpen, setIsQuickEditOpen] = useState(false);
 
     // Načte hodnoty jídla/receptu na 100 g a otevře sheet v režimu úprav
     const openEdit = async (item: LogItemResponse) => {
+        if (item.custom) {
+            setEditingQuickLog(item);
+            setIsQuickEditOpen(true);
+            return;
+        }
         const endpoint = item.food_id ? `/foods/${item.food_id}` : `/recipes/${item.recipe_id}`;
         try {
             const res = await api.get<LoggableItem>(endpoint);
@@ -66,6 +75,7 @@ export function DailyMealLog({ mealsData, selectedDate, onLogAdded }: DailyMealL
 
     const handleEditDone = () => {
         setIsEditOpen(false);
+        setIsQuickEditOpen(false);
         onLogAdded();
     };
 
@@ -85,7 +95,7 @@ export function DailyMealLog({ mealsData, selectedDate, onLogAdded }: DailyMealL
                                 {group.items.map(item => (
                                     <FoodLogItem
                                         key={item.id}
-                                        name={item.food_name ?? item.recipe_name ?? "Neznámé jídlo"}
+                                        name={item.food_name ?? item.recipe_name ?? item.custom?.name ?? "Neznámé jídlo"}
                                         grams={item.amount_grams}
                                         portionLabel={item.portion_name && item.portion_count
                                             ? `${formatAmount(item.portion_count)}× ${item.portion_name}`
@@ -94,7 +104,9 @@ export function DailyMealLog({ mealsData, selectedDate, onLogAdded }: DailyMealL
                                         onClickItem={() => openEdit(item)}
                                         onClickInfo={item.food_id
                                             ? () => navigate(`/foods/${item.food_id}`)
-                                            : () => navigate(`/recipes/${item.recipe_id}`)}
+                                            : item.recipe_id
+                                                ? () => navigate(`/recipes/${item.recipe_id}`)
+                                                : undefined}
                                     />
                                 ))}
                             </div>
@@ -120,6 +132,16 @@ export function DailyMealLog({ mealsData, selectedDate, onLogAdded }: DailyMealL
                 selectedDate={selectedDate}
                 existingLog={editingLog}
                 onClose={() => setIsEditOpen(false)}
+                onLogAdded={handleEditDone}
+            />
+
+            {/* QuickLogSheet v režimu úprav rychlého zápisu */}
+            <QuickLogSheet
+                isOpen={isQuickEditOpen}
+                mealType={editingQuickLog?.meal_type ?? "breakfast"}
+                selectedDate={selectedDate}
+                existingLog={editingQuickLog}
+                onClose={() => setIsQuickEditOpen(false)}
                 onLogAdded={handleEditDone}
             />
         </>

@@ -33,7 +33,7 @@ interface Props {
 }
 
 // Výběrová "pilulka" (porce, jídlo dne)
-function ChoicePill({ isActive, onClick, children }: { isActive: boolean; onClick: () => void; children: ReactNode }) {
+export function ChoicePill({ isActive, onClick, children }: { isActive: boolean; onClick: () => void; children: ReactNode }) {
     return (
         <button
             type="button"

@@ -20,7 +20,7 @@ export function ActionSheet({ isOpen, onClose, title, children }: Props) {
 
             {/* Sheet — vyjíždí zdola pomocí translate-y */}
             <div
-                className={`fixed bottom-0 left-0 right-0 z-[70] bg-surface rounded-t-[32px] p-6 transition-transform duration-300 ease-out shadow-[0_-10px_40px_rgba(0,0,0,0.1)] dark:shadow-[0_-10px_40px_rgba(0,0,0,0.5)] ${
+                className={`fixed bottom-0 left-0 right-0 z-[70] bg-surface rounded-t-[32px] p-6 max-h-[90dvh] overflow-y-auto transition-transform duration-300 ease-out shadow-[0_-10px_40px_rgba(0,0,0,0.1)] dark:shadow-[0_-10px_40px_rgba(0,0,0,0.5)] ${
                     isOpen ? "translate-y-0" : "translate-y-full"
                 }`}
                 // Zavřený sheet je jen schovaný pod obrazovkou → inert zabrání fokusu jeho polí

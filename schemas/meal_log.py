@@ -1,24 +1,49 @@
-from pydantic import BaseModel, ConfigDict
-from typing import Optional, Literal
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import Optional, Literal, Self
 from datetime import datetime, date
 
 # Povolené typy jídel dne (stejné pořadí jako v UI)
 MealType = Literal["breakfast", "morning_snack", "lunch", "afternoon_snack", "dinner"]
 
+# Rychlý zápis: jídlo mimo katalog (restaurace, kino…) — název + hodnoty na 100 g
+# Stejný tvar bude vracet i AI odhad, aby šel rovnou předvyplnit do formuláře
+class QuickEntry(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    calories_per_100g: int = Field(ge=0, le=1000)
+    fat_per_100g: float = Field(default=0, ge=0, le=100)
+    saturates_per_100g: float = Field(default=0, ge=0, le=100)
+    carbs_per_100g: float = Field(default=0, ge=0, le=100)
+    sugar_per_100g: float = Field(default=0, ge=0, le=100)
+    protein_per_100g: float = Field(default=0, ge=0, le=100)
+    salt_per_100g: float = Field(default=0, ge=0, le=100)
+
 class MealLogCreate(BaseModel):
     meal_type: MealType
     food_id: Optional[int] = None
     recipe_id: Optional[int] = None
+    custom: Optional[QuickEntry] = None
     amount_grams: Optional[int] = None
     date_consumed: Optional[datetime] = None
     portion_id: Optional[int] = None
     recipe_portion_id: Optional[int] = None
+
+    @model_validator(mode="after")
+    def check_single_source(self) -> Self:
+        # Záznam je právě jedno z: jídlo, recept, rychlý zápis
+        sources = [self.food_id, self.recipe_id, self.custom]
+        if sum(source is not None for source in sources) != 1:
+            raise ValueError("Záznam musí mít právě jedno z: food_id, recipe_id, custom")
+        # Rychlý zápis nemá porce → gramy jsou povinné
+        if self.custom is not None and not self.amount_grams:
+            raise ValueError("Rychlý zápis musí mít amount_grams")
+        return self
 
 class MealLogResponse(BaseModel):
     id: int
     user_id: int
     food_id: Optional[int]
     recipe_id: Optional[int]
+    custom_name: Optional[str] = None
     meal_type: str
     amount_grams: Optional[int]
     portion_id: Optional[int]
@@ -31,6 +56,8 @@ class MealLogUpdate(BaseModel):
     meal_type: Optional[MealType] = None
     food_id: Optional[int] = None
     recipe_id: Optional[int] = None
+    # Úprava rychlého zápisu (název a hodnoty na 100 g)
+    custom: Optional[QuickEntry] = None
     amount_grams: Optional[int] = None
     date_consumed: Optional[datetime] = None
     portion_id: Optional[int] = None
@@ -54,6 +81,8 @@ class LogItemResponse(BaseModel):
     salt: float
     food_name: Optional[str] = None
     recipe_name: Optional[str] = None
+    # Rychlý zápis: název + hodnoty na 100 g (pro úpravu záznamu)
+    custom: Optional[QuickEntry] = None
     portion_name: Optional[str] = None
     # Kolik porcí odpovídá amount_grams (např. 1.5 = "1,5× kus")
     portion_count: Optional[float] = None

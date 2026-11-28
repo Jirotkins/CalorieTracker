@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
-import { Search, X, Plus, Barcode, PenLine, Loader2, Utensils, Clock, ChefHat } from "lucide-react";
+import { Search, X, Plus, Barcode, PenLine, Loader2, Utensils, Clock, ChefHat, Zap } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../services/api";
 import { type Food } from "../../types/food";
 import { type Recipe } from "../../types/recipe";
-import { MEAL_LABELS } from "../../types/meal";
+import { MEAL_LABELS, type QuickEntry } from "../../types/meal";
 import { LogAmountSheet, type LoggableItem } from "./LogAmountSheet";
+import { QuickLogSheet } from "./QuickLogSheet";
 
 interface Props {
     isOpen: boolean;
@@ -70,6 +71,8 @@ export function SearchFoodSheet({ isOpen, mealType = "breakfast", selectedDate, 
     const [selectedItem, setSelectedItem] = useState<LoggableItem | null>(null);
     const [isSelectedRecipe, setIsSelectedRecipe] = useState(false);
     const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
+    // Rychlý zápis (null = zavřený); objekt drží předvyplněné hodnoty (např. název z hledání)
+    const [quickEntry, setQuickEntry] = useState<Partial<QuickEntry> | null>(null);
 
     // Nejčastěji přidávaná jídla — fetchují se při otevření sheetu
     const [frequentFoods, setFrequentFoods] = useState<Food[]>([]);
@@ -139,6 +142,7 @@ export function SearchFoodSheet({ isOpen, mealType = "breakfast", selectedDate, 
         setRecipeResults([]);
         setSelectedItem(null);
         setIsAddMenuOpen(false);
+        setQuickEntry(null);
         setFrequentFoods([]);
         onClose();
     };
@@ -307,6 +311,17 @@ export function SearchFoodSheet({ isOpen, mealType = "breakfast", selectedDate, 
                             <p className="text-text-muted text-sm">
                                 Jídlo „<span className="font-semibold">{query}</span>" není v databázi
                             </p>
+                            {/* Jídlo mimo katalog (restaurace, kino…) → rychlý zápis s předvyplněným názvem */}
+                            {!isPickMode && (
+                                <button
+                                    onClick={() => setQuickEntry({ name: query.trim() })}
+                                    className="mt-2 flex items-center gap-2 py-2.5 px-4 rounded-full bg-brand/10 text-brand font-semibold
+                                        active:scale-95 transition-all"
+                                >
+                                    <Zap size={16} />
+                                    Zapsat rychle
+                                </button>
+                            )}
                         </div>
                     )}
                 </div>
@@ -314,15 +329,25 @@ export function SearchFoodSheet({ isOpen, mealType = "breakfast", selectedDate, 
 
                 {/* Spodní tlačítko "Přidat nové jídlo" (v režimu výběru by odchod ze stránky ztratil rozepsaný recept) */}
                 {!isPickMode && (
-                    <div className="shrink-0 px-6 pb-6 pt-3 border-t border-surface-hover">
+                    <div className="shrink-0 px-6 pb-6 pt-3 border-t border-surface-hover flex gap-3">
                         <button
                             onClick={() => setIsAddMenuOpen(true)}
-                            className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl
+                            className="flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-2xl
                                 border-2 border-dashed border-brand/40 text-brand font-semibold
                                 hover:bg-brand/10 hover:border-brand active:scale-[0.98] transition-all"
                         >
                             <Plus size={18} strokeWidth={2.5} />
-                            Přidat nové jídlo
+                            Nové jídlo
+                        </button>
+                        {/* Rychlý zápis: jen do deníčku, jídlo se neukládá do katalogu */}
+                        <button
+                            onClick={() => setQuickEntry({})}
+                            className="flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-2xl
+                                bg-brand/10 text-brand font-semibold
+                                hover:bg-brand/20 active:scale-[0.98] transition-all"
+                        >
+                            <Zap size={18} strokeWidth={2.5} />
+                            Rychlý zápis
                         </button>
                     </div>
                 )}
@@ -337,6 +362,18 @@ export function SearchFoodSheet({ isOpen, mealType = "breakfast", selectedDate, 
                     mealType={mealType}
                     selectedDate={selectedDate ?? new Date()}
                     onClose={() => setSelectedItem(null)}
+                    onLogAdded={handleLogAdded}
+                />
+            )}
+
+            {/* QuickLogSheet — rychlý zápis jídla mimo katalog */}
+            {!isPickMode && (
+                <QuickLogSheet
+                    isOpen={quickEntry !== null}
+                    mealType={mealType}
+                    selectedDate={selectedDate ?? new Date()}
+                    initialEntry={quickEntry ?? undefined}
+                    onClose={() => setQuickEntry(null)}
                     onLogAdded={handleLogAdded}
                 />
             )}
