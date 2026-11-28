@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, type ChangeEvent } from "react";
 import axios from "axios";
-import { Sparkles, Loader2, Trash2 } from "lucide-react";
+import { Sparkles, Loader2, Trash2, Camera, X } from "lucide-react";
 import { ActionSheet } from "./ActionSheet";
 import { Button } from "./Button";
 import { QuickLogSheet } from "./QuickLogSheet";
@@ -8,6 +8,10 @@ import { api } from "../../services/api";
 import { type AiEstimateItem, type AiEstimateResponse } from "../../types/ai";
 import { type QuickEntry } from "../../types/meal";
 import { toLocalDateString } from "../../utils/date";
+import { resizeImageForUpload, blobToDataUrl } from "../../utils/image";
+
+// Delší strana fotky pro AI (server ji stejně zmenší na 1024 px) — rychlejší odeslání
+const AI_PHOTO_MAX_DIMENSION = 1024;
 import { useToast } from "../../hooks/useToast";
 
 // Celkové hodnoty položky za odhadnuté gramy
@@ -38,6 +42,9 @@ interface Props {
 
 export function AiLogSheet({ isOpen, mealType, selectedDate, initialText, onClose, onLogAdded }: Props) {
     const [text, setText] = useState("");
+    // Fotka jídla jako data URL (zmenšená v telefonu), null = bez fotky
+    const [photo, setPhoto] = useState<string | null>(null);
+    const [isPreparingPhoto, setIsPreparingPhoto] = useState(false);
     const [items, setItems] = useState<AiEstimateItem[]>([]);
     const [isEstimating, setIsEstimating] = useState(false);
     const [elapsed, setElapsed] = useState(0);
@@ -54,9 +61,9 @@ export function AiLogSheet({ isOpen, mealType, selectedDate, initialText, onClos
         setIsEstimating(false);
     }, []);
 
-    const estimate = useCallback(async (description: string) => {
-        if (description.trim().length < 2) {
-            setError("Popiš, co jsi jedl.");
+    const estimate = useCallback(async (description: string, image: string | null = null) => {
+        if (!image && description.trim().length < 2) {
+            setError("Popiš, co jsi jedl, nebo přidej fotku.");
             return;
         }
 
@@ -71,7 +78,7 @@ export function AiLogSheet({ isOpen, mealType, selectedDate, initialText, onClos
         try {
             const res = await api.post<AiEstimateResponse>(
                 "/ai/estimate",
-                { text: description.trim() },
+                { text: description.trim(), image },
                 { signal: controller.signal }
             );
             setItems(res.data.items);
@@ -96,6 +103,7 @@ export function AiLogSheet({ isOpen, mealType, selectedDate, initialText, onClos
             return;
         }
         setText(initialText ?? "");
+        setPhoto(null);
         setItems([]);
         setError(null);
         setEditingIndex(null);
@@ -109,6 +117,25 @@ export function AiLogSheet({ isOpen, mealType, selectedDate, initialText, onClos
         const timer = setInterval(() => setElapsed((s) => s + 1), 1000);
         return () => clearInterval(timer);
     }, [isEstimating]);
+
+    // Vybraná fotka (foťák nebo galerie) → zmenšit v telefonu a uložit jako data URL
+    const handlePhotoSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        // Reset inputu, aby šla stejná fotka vybrat znovu
+        e.target.value = "";
+        if (!file) return;
+
+        setIsPreparingPhoto(true);
+        setError(null);
+        try {
+            const resized = await resizeImageForUpload(file, AI_PHOTO_MAX_DIMENSION);
+            setPhoto(await blobToDataUrl(resized));
+        } catch {
+            setError("Fotku se nepodařilo načíst. Zkus jinou.");
+        } finally {
+            setIsPreparingPhoto(false);
+        }
+    };
 
     // Zaloguje položky jednu po druhé; zalogované hned odebere, aby opakování nevytvořilo duplicity
     const handleLogAll = async () => {
@@ -150,16 +177,45 @@ export function AiLogSheet({ isOpen, mealType, selectedDate, initialText, onClos
         <>
             <ActionSheet isOpen={isOpen} onClose={onClose} title="Popsat jídlo (AI)">
 
-                {/* Volný popis jídla */}
+                {/* Fotka jídla (nepovinná) — náhled s odebráním, nebo tlačítko pro výběr */}
+                {photo ? (
+                    <div className="relative self-center">
+                        <img src={photo} alt="Fotka jídla" className="h-40 max-w-full rounded-2xl object-cover shadow-md" />
+                        <button
+                            type="button"
+                            onClick={() => setPhoto(null)}
+                            disabled={isEstimating}
+                            className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white active:scale-90 transition-all"
+                            aria-label="Odebrat fotku"
+                        >
+                            <X size={16} />
+                        </button>
+                    </div>
+                ) : (
+                    <label
+                        className={`w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 border-dashed
+                            border-brand/40 text-brand font-semibold cursor-pointer active:scale-[0.98] transition-all
+                            ${isPreparingPhoto || isEstimating ? "opacity-60 pointer-events-none" : ""}`}
+                    >
+                        {isPreparingPhoto ? <Loader2 size={18} className="animate-spin" /> : <Camera size={18} />}
+                        {isPreparingPhoto ? "Připravuji fotku…" : "Vyfotit / vybrat fotku"}
+                        {/* Bez capture → iOS nabídne foťák i galerii */}
+                        <input type="file" accept="image/*" className="hidden" onChange={handlePhotoSelected} />
+                    </label>
+                )}
+
+                {/* Volný popis jídla (u fotky jen nepovinné upřesnění) */}
                 <div className="flex flex-col">
                     <label htmlFor="ai-log-text" className="block text-sm font-medium text-text-muted mb-1 ml-1">
-                        Co jsi jedl?
+                        {photo ? "Upřesnění (nepovinné)" : "Co jsi jedl?"}
                     </label>
                     <textarea
                         id="ai-log-text"
-                        rows={3}
+                        rows={photo ? 2 : 3}
                         maxLength={500}
-                        placeholder="Např. velký slaný popcorn v kině a půllitr coly"
+                        placeholder={photo
+                            ? "Např. snědl jsem jen polovinu"
+                            : "Např. velký slaný popcorn v kině a půllitr coly"}
                         value={text}
                         onChange={(e) => {
                             setError(null);
@@ -192,8 +248,8 @@ export function AiLogSheet({ isOpen, mealType, selectedDate, initialText, onClos
                 ) : (
                     <button
                         type="button"
-                        onClick={() => estimate(text)}
-                        disabled={isSaving}
+                        onClick={() => estimate(text, photo)}
+                        disabled={isSaving || isPreparingPhoto}
                         className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl
                             bg-brand/10 text-brand font-semibold active:scale-[0.98] transition-all disabled:opacity-60"
                     >

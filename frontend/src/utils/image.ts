@@ -6,14 +6,15 @@ const JPEG_QUALITY = 0.85
 // Fotka z foťáku má i 5 MB → po zmenšení cca 200–400 kB (rychlejší upload, méně dat).
 // Safari umí dekódovat i HEIC, takže výsledkem je vždy JPEG, kterému server rozumí.
 // Pokud se zmenšení nepovede, vrátí původní soubor.
-export async function resizeImageForUpload(file: File): Promise<Blob> {
+// maxDimension: delší strana výsledku (AI odhad si vystačí s menší fotkou)
+export async function resizeImageForUpload(file: File, maxDimension = MAX_UPLOAD_DIMENSION): Promise<Blob> {
     const objectUrl = URL.createObjectURL(file)
     try {
         const image = new Image()
         image.src = objectUrl
         await image.decode()
 
-        const scale = Math.min(1, MAX_UPLOAD_DIMENSION / Math.max(image.naturalWidth, image.naturalHeight))
+        const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight))
         const canvas = document.createElement("canvas")
         canvas.width = Math.round(image.naturalWidth * scale)
         canvas.height = Math.round(image.naturalHeight * scale)
@@ -31,4 +32,14 @@ export async function resizeImageForUpload(file: File): Promise<Blob> {
     } finally {
         URL.revokeObjectURL(objectUrl)
     }
+}
+
+// Převede obrázek na data URL (data:image/jpeg;base64,...) pro odeslání v JSONu
+export function blobToDataUrl(blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(blob)
+    })
 }

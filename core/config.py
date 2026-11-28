@@ -17,10 +17,13 @@ class Settings:
     AI_BASE_URL: str = os.getenv("AI_BASE_URL", "https://integrate.api.nvidia.com/v1")
     AI_API_KEY: str = os.getenv("AI_API_KEY", "")
     AI_MODELS: str = os.getenv("AI_MODELS", "")
+    # Modely, které vidí obrázky (odhad z fotky) — fotky se posílají jen jim
+    AI_VISION_MODELS: str = os.getenv("AI_VISION_MODELS", "")
     # Volitelný záložní poskytovatel (když primární úplně selže, např. skončí trial)
     AI_FALLBACK_BASE_URL: str = os.getenv("AI_FALLBACK_BASE_URL", "")
     AI_FALLBACK_API_KEY: str = os.getenv("AI_FALLBACK_API_KEY", "")
     AI_FALLBACK_MODELS: str = os.getenv("AI_FALLBACK_MODELS", "")
+    AI_FALLBACK_VISION_MODELS: str = os.getenv("AI_FALLBACK_VISION_MODELS", "")
     # Timeout jednoho pokusu (s) — celkové čekání může být až timeout × počet modelů
     AI_TIMEOUT_SECONDS: int = int(os.getenv("AI_TIMEOUT_SECONDS", "30"))
 
