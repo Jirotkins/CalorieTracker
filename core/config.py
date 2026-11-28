@@ -12,5 +12,17 @@ class Settings:
     ALGORITHM: str = os.getenv("ALGORITHM", "HS256")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1008000"))
 
+    # AI odhad jídla — libovolné OpenAI-kompatibilní API (výchozí NVIDIA build.nvidia.com)
+    # AI_MODELS = čárkami oddělené modely, zkouší se popořadě (fallback)
+    AI_BASE_URL: str = os.getenv("AI_BASE_URL", "https://integrate.api.nvidia.com/v1")
+    AI_API_KEY: str = os.getenv("AI_API_KEY", "")
+    AI_MODELS: str = os.getenv("AI_MODELS", "")
+    # Volitelný záložní poskytovatel (když primární úplně selže, např. skončí trial)
+    AI_FALLBACK_BASE_URL: str = os.getenv("AI_FALLBACK_BASE_URL", "")
+    AI_FALLBACK_API_KEY: str = os.getenv("AI_FALLBACK_API_KEY", "")
+    AI_FALLBACK_MODELS: str = os.getenv("AI_FALLBACK_MODELS", "")
+    # Timeout jednoho pokusu (s) — celkové čekání může být až timeout × počet modelů
+    AI_TIMEOUT_SECONDS: int = int(os.getenv("AI_TIMEOUT_SECONDS", "30"))
+
 # Instance pro import v projektu
 settings = Settings()
