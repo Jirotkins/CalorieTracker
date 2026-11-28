@@ -70,12 +70,14 @@ interface Props {
     // Předvyplněné hodnoty nového zápisu (např. název z vyhledávání)
     initialEntry?: Partial<QuickEntry>;
     initialGrams?: number;
+    // Režim konceptu (úprava položky AI odhadu): místo uložení do API jen vrátí hodnoty
+    onSubmitDraft?: (entry: QuickEntry, grams: number) => void;
     onClose: () => void;
     // Zavolá se po přidání, úpravě i smazání záznamu
     onLogAdded: () => void;
 }
 
-export function QuickLogSheet({ isOpen, mealType, selectedDate, existingLog, initialEntry, initialGrams, onClose, onLogAdded }: Props) {
+export function QuickLogSheet({ isOpen, mealType, selectedDate, existingLog, initialEntry, initialGrams, onSubmitDraft, onClose, onLogAdded }: Props) {
     const [form, setForm] = useState<FormValues>(EMPTY_FORM);
     const [selectedMealType, setSelectedMealType] = useState(mealType);
     const [isLoading, setIsLoading] = useState(false);
@@ -127,6 +129,11 @@ export function QuickLogSheet({ isOpen, mealType, selectedDate, existingLog, ini
             ...Object.fromEntries(MACRO_FIELDS.map((f) => [f.apiKey, parseNumber(form[f.key])])),
         } as QuickEntry;
 
+        if (onSubmitDraft) {
+            onSubmitDraft(custom, Math.round(gramsNum));
+            return;
+        }
+
         setIsLoading(true);
         setError(null);
 
@@ -177,7 +184,11 @@ export function QuickLogSheet({ isOpen, mealType, selectedDate, existingLog, ini
     };
 
     return (
-        <ActionSheet isOpen={isOpen} onClose={onClose} title={isEditing ? "Upravit rychlý zápis" : "Rychlý zápis"}>
+        <ActionSheet
+            isOpen={isOpen}
+            onClose={onClose}
+            title={onSubmitDraft ? "Upravit položku" : isEditing ? "Upravit rychlý zápis" : "Rychlý zápis"}
+        >
 
             {/* Live kcal za zadané množství */}
             <div className="flex flex-col items-center py-2 gap-1">
@@ -261,7 +272,7 @@ export function QuickLogSheet({ isOpen, mealType, selectedDate, existingLog, ini
             )}
 
             <Button onClick={handleSave} isLoading={isLoading} disabled={isDeleting}>
-                {isEditing ? "Uložit změny" : "Zalogovat"}
+                {onSubmitDraft ? "Použít" : isEditing ? "Uložit změny" : "Zalogovat"}
             </Button>
 
             {/* Smazání záznamu (jen při úpravě, s potvrzením druhým klikem) */}
